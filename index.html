@@ -29,8 +29,7 @@ button.sec{font-size:14px;padding:9px}
 #st{min-height:20px;font-size:13px;margin-top:8px;color:#ffd54f}
 .err{color:var(--r)!important}
 .note{font-size:12px;color:#5fbf93;text-align:center;line-height:1.7}
-#bar{height:6px;background:#012;border-radius:3px;margin-top:8px;overflow:hidden}#bar i{display:block;height:100%;width:0;transition:.25s}#sl{font-size:12px;margin-top:4px;min-height:16px}
-.pw{position:relative}.pw button{position:absolute;left:4px;top:4px;min-width:0;flex:none;width:auto;padding:6px 10px;font-size:13px}
+
 </style>
 </head>
 <body>
@@ -43,9 +42,6 @@ button.sec{font-size:14px;padding:9px}
 <div class="card">
 <label for="inp">النص</label>
 <textarea id="inp" placeholder="اكتب الرسالة هنا، أو الصق النص المشفر لفكه"></textarea>
-<label for="pw">المفتاح السري (كلمة السر)</label>
-<div class="pw"><input id="pw" type="password" autocomplete="off" placeholder="********"><button class="sec" id="eye" type="button">إظهار</button></div>
-<div id="bar"><i id="bi"></i></div><div id="sl"></div>
 <div class="row">
 <button class="enc" id="be">🔒 تشفير</button>
 <button id="bd">🔓 فك التشفير</button>
@@ -63,42 +59,37 @@ button.sec{font-size:14px;padding:9px}
 </div>
 </div>
 
-<div class="note">AES-256-GCM + PBKDF2 (SHA-256، 600,000 دورة)<br>كل حاجة بتحصل في متصفحك. مفيش أي بيانات بتتبعت لأي سيرفر.<br>المفتاح لازم يكون طويل (14 حرف أو أكتر، حروف وأرقام ورموز) وسري ومتشاركوش مع حد.<br>لو نسيت المفتاح، مفيش أي طريقة لاسترجاع الرسالة.</div>
+<div class="note">تشفير AES-256-GCM بمفتاح مدمج داخل الصفحة.<br>كل حاجة بتحصل في متصفحك، ومفيش بيانات بتتبعت لأي سيرفر.<br>⚠️ من غير كلمة سر شخصية، ده تشويش فقط مش حماية حقيقية. المفتاح المدمج موجود في الكود ومش سر، وأي حد يقدر يفك الرسالة. ماتستخدموش لأي معلومات سرية.</div>
 </main>
 <script>
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 const b64=b=>{let s="";new Uint8Array(b).forEach(x=>s+=String.fromCharCode(x));return btoa(s)};
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-async function key(pw,salt){const k=await crypto.subtle.importKey("raw",enc.encode(pw),"PBKDF2",false,["deriveKey"]);
-return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:600000,hash:"SHA-256"},k,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])}
+async function key(){const raw=await crypto.subtle.digest("SHA-256",enc.encode("Dark Vault built-in demo key, not secret"));
+return crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"])}
 function msg(t,e){const s=$("st");s.textContent=t;s.className=e?"err":""}
 async function run(mode){
-const t=$("inp").value.trim(),p=$("pw").value;
+const t=$("inp").value.trim();
 if(!t)return msg("اكتب نص الأول",1);
-if(!p)return msg("اكتب المفتاح السري",1);
 if(!window.crypto||!crypto.subtle)return msg("المتصفح لازم يكون على رابط آمن (https)",1);
 msg("جاري المعالجة...");
 try{
 if(mode==="e"){
-const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
-const c=await crypto.subtle.encrypt({name:"AES-GCM",iv},await key(p,salt),enc.encode(t));
-const all=new Uint8Array(28+c.byteLength);all.set(salt,0);all.set(iv,16);all.set(new Uint8Array(c),28);
-$("out").value="VLT1."+b64(all);msg("تم التشفير ✔")
+const iv=crypto.getRandomValues(new Uint8Array(12));
+const c=await crypto.subtle.encrypt({name:"AES-GCM",iv},await key(),enc.encode(t));
+const all=new Uint8Array(12+c.byteLength);all.set(iv,0);all.set(new Uint8Array(c),12);
+$("out").value="VLT2."+b64(all);msg("تم التشفير ✔")
 }else{
 const raw=t.replace(/\s+/g,"");
-if(!raw.startsWith("VLT1."))throw 0;
+if(!raw.startsWith("VLT2."))throw 0;
 const all=unb64(raw.slice(5));
-const d=await crypto.subtle.decrypt({name:"AES-GCM",iv:all.slice(16,28)},await key(p,all.slice(0,16)),all.slice(28));
+const d=await crypto.subtle.decrypt({name:"AES-GCM",iv:all.slice(0,12)},await key(),all.slice(12));
 $("out").value=dec.decode(d);msg("تم فك التشفير ✔")}
 }catch(e){$("out").value="";msg(mode==="d"?"فشل الفك: المفتاح غلط أو النص تالف":"حصل خطأ",1)}}
 $("be").onclick=()=>run("e");$("bd").onclick=()=>run("d");
 $("cp").onclick=async()=>{const v=$("out").value;if(!v)return;try{await navigator.clipboard.writeText(v)}catch(e){$("out").select();document.execCommand("copy")}msg("تم النسخ ✔")};
 $("sw").onclick=()=>{if($("out").value){$("inp").value=$("out").value;$("out").value="";msg("")}};
-$("cl").onclick=()=>{$("inp").value="";$("out").value="";$("pw").value="";msg("")};
-$("eye").onclick=()=>{const i=$("pw");const h=i.type==="password";i.type=h?"text":"password";$("eye").textContent=h?"إخفاء":"إظهار"};
-function strength(p){let s=0;if(p.length>=8)s++;if(p.length>=12)s++;if(p.length>=16)s++;if(/[a-z]/.test(p)&&/[A-Z]/.test(p))s++;if(/\d/.test(p))s++;if(/[^A-Za-z0-9]/.test(p))s++;return Math.min(s,5)}
-$("pw").oninput=()=>{const p=$("pw").value,n=p?strength(p):0,c=["#ff1744","#ff1744","#ff9100","#ffd54f","#9be564","#00ff9c"],t=["","ضعيفة جداً","ضعيفة","متوسطة","قوية","قوية جداً"];
-$("bi").style.width=(n*20)+"%";$("bi").style.background=c[n];$("sl").textContent=p?"قوة المفتاح: "+t[n]+(n<4?" (اطول وزوّد رموز)":""):"";$("sl").style.color=c[n]};
+$("cl").onclick=()=>{$("inp").value="";$("out").value="";msg("")};
 // matrix rain
 const cv=$("m"),cx=cv.getContext("2d");let cols,dr;
 function rs(){cv.width=innerWidth;cv.height=innerHeight;cols=Math.floor(cv.width/16);dr=Array(cols).fill(0).map(()=>Math.random()*-50)}
